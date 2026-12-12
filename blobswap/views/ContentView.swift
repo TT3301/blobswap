@@ -123,7 +123,7 @@ struct ContentView: View {
                 Section {
                     Credit(name: "roooot", role: "Main developer", profile: URL(string: "https://github.com/rooootdev")!)
                     Credit(name: "lost", role: "hotd0g", profile: URL(string: "https://github.com/lostfnm")!)
-                    Credit(name: "YangJi", role: "Logging UI & Esign guide", profile: URL(string: "https://github.com/YangJiiii")!)
+                    Credit(name: "YangJiii", role: "Logging UI & Esign guide", profile: URL(string: "https://github.com/YangJiiii")!)
                 } header: {
                     Label("Credits", systemImage: "person.3")
                 }

@@ -98,4 +98,4 @@ Set your Team ID in the project settings and run on device. Building via Xcode w
 
 - [roooot](https://github.com/rooootdev) — blobswap implementation
 - [lost](https://github.com/lostfnm) — original [hotd0g](https://github.com/lostfnm/hotd0g) exploit
-- [YangJi](https://github.com/YangJiiii) — logging UI, Esign signing guide
+- [YangJiii](https://github.com/YangJiiii) — logging UI, Esign signing guide

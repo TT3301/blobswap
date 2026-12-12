@@ -6,7 +6,7 @@ Exploits a missing `VCAccessSpecifier` check in `siriactionsd`'s `resolveBookmar
 
 ## Requirements
 
-- iOS 17.0+ (tested on iOS 26.4.1)
+- iOS 17.0 — 27.3 (tested on iOS 26.4.1)
 - **A signing certificate with `com.apple.developer.siri` entitlement**
 - Esign or similar sideloading tool
 

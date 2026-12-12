@@ -10,10 +10,12 @@ import SwiftUI
 struct ContentView: View {
     @AppStorage("token") var token = ""
     @AppStorage("hide_token") var hide_token = false
-    
+
     @State private var path = "/private/var/mobile/Containers/"
     @State private var show_confirm = false
-    
+    @State private var logText = ""
+    @State private var isRunning = false
+
     var valid: Bool {
         (sandbox_extension_consume(token)) >= 0
     }
@@ -28,7 +30,7 @@ struct ContentView: View {
                 } header: {
                     Label("Target", systemImage: "mappin.and.ellipse")
                 }
-                
+
                 Section {
                     HStack {
                         if hide_token {
@@ -41,9 +43,9 @@ struct ContentView: View {
                         } else {
                             Text(token.isEmpty ? "No token set." : token)
                         }
-                        
+
                         Spacer()
-                        
+
                         Button {
                             UIPasteboard.general.string = token
                         } label: {
@@ -53,7 +55,7 @@ struct ContentView: View {
                     .contextMenu {
                         Text("Class: \(token.split(separator: ";").first { $0.contains("com.apple") }.map(String.init) ?? "N/A")")
                         Text("Path: \(token.split(separator: ";").last.map(String.init) ?? "N/A")")
-                        
+
                         Button {
                             UIPasteboard.general.string = token
                         } label: {
@@ -61,17 +63,31 @@ struct ContentView: View {
                         }
                     }
                     .lineLimit(1)
-                    
+
                     if !valid {
                         Button {
-                            path.withCString {
-                                bs_grant($0)
+                            isRunning = true
+                            logText = ""
+                            bs_clear_log()
+
+                            DispatchQueue.global(qos: .userInitiated).async {
+                                path.withCString { bs_grant($0) }
+                                let t = get_token(path)
+                                let log = String(cString: bs_get_log())
+                                DispatchQueue.main.async {
+                                    token = t ?? "Failed to get token."
+                                    logText = log
+                                    isRunning = false
+                                }
                             }
-                            
-                            token = get_token(path) ?? "Failed to get token."
                         } label: {
-                            Text(token.isEmpty ? "Get token" : token == "Failed to get token." ? "Retry" : "Get new token")
+                            if isRunning {
+                                ProgressView()
+                            } else {
+                                Text(token.isEmpty ? "Get token" : token == "Failed to get token." ? "Retry" : "Get new token")
+                            }
                         }
+                        .disabled(isRunning)
                     } else {
                         Button {
                             show_confirm = true
@@ -86,8 +102,24 @@ struct ContentView: View {
                     if !valid && !token.isEmpty && token != "Failed to get token." {
                         Text("Your sandbox token is invalid.")
                     }
-                } 
-                
+                }
+
+                if !logText.isEmpty {
+                    Section {
+                        Text(logText)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+
+                        Button {
+                            UIPasteboard.general.string = logText
+                        } label: {
+                            Label("Copy log", systemImage: "doc.on.doc")
+                        }
+                    } header: {
+                        Label("Log", systemImage: "terminal")
+                    }
+                }
+
                 Section {
                     Credit(name: "roooot", role: "Main developer", profile: URL(string: "https://github.com/rooootdev")!)
                     Credit(name: "lost", role: "hotd0g", profile: URL(string: "https://github.com/lostfnm")!)

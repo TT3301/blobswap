@@ -1,6 +1,101 @@
-**blobswap**<br>
-iOS 17.0–27.3 sandbox escape!
+# blobswap
 
-**credits**<br>
-[roooot](https://github.com/rooootdev) - main dev<br>
-[lost](https://github.com/lostfnm) - hotd0g<br>
+iOS sandbox escape PoC based on the [hotd0g](https://github.com/lostfnm/hotd0g) exploit by [lost](https://github.com/lostfnm).
+
+Exploits a missing `VCAccessSpecifier` check in `siriactionsd`'s `resolveBookmarkData:completion:` to gain read/write access to paths outside the app sandbox via PhotosFileProvider path traversal.
+
+## Requirements
+
+- iOS 17.0+ (tested on iOS 26.4.1)
+- **A signing certificate with `com.apple.developer.siri` entitlement**
+- Esign or similar sideloading tool
+
+> **Important:** This exploit **will NOT work** with a free Apple Developer certificate. The `com.apple.developer.siri` entitlement is required for the XPC connection to `com.apple.siri.VoiceShortcuts.xpc`. Without it, the connection will be interrupted by the kernel sandbox.
+
+## Signing Guide
+
+### Using Esign with a purchased certificate
+
+If you have a `.p12` certificate + `.mobileprovision` from a signing service:
+
+1. **Verify your certificate has the Siri entitlement.** Check the provisioning profile:
+   ```
+   security cms -D -i certificate.mobileprovision | grep -A2 "com.apple.developer.siri"
+   ```
+   You should see:
+   ```xml
+   <key>com.apple.developer.siri</key>
+   <true/>
+   ```
+   If this key is missing, the exploit will fail with `xpc conn interrupted`.
+
+2. **Import into Esign:**
+   - Transfer `certificate.p12` and `certificate.mobileprovision` to your device
+   - Open Esign > Settings > Import certificate and provisioning profile
+
+3. **Install the IPA:**
+   - Download `blobswap.ipa` from [Releases](../../releases)
+   - Import into Esign
+   - Sign with your imported certificate
+   - **Change the Bundle ID** to match your provisioning profile before signing
+   - Install
+
+### Pre-signed IPA
+
+If you have an IPA already signed with a valid certificate:
+- Import into Esign and install **without re-signing**
+- Or re-sign with the same certificate imported into Esign
+
+### Building from source (Xcode)
+
+```bash
+git clone https://github.com/YangJiiii/blobswap.git
+cd blobswap
+open blobswap.xcodeproj
+```
+
+Set your Team ID in the project settings and run on device. Building via Xcode with a development profile also works (development sandbox allows the XPC connection).
+
+## Usage
+
+1. Open the app
+2. Set the **Target** path (e.g. `/private/var/mobile/Containers/Data/Application`)
+3. Tap **Get token**
+4. Check the **Log** section for detailed output
+5. If successful, you'll get a sandbox extension token
+
+### Supported target paths
+
+| Path | Description |
+|------|-------------|
+| `/private/var/mobile/Containers/Data/Application` | App data containers |
+| `/private/var/mobile/Media` | Media files |
+| `/private/var/mobile/Library` | User library |
+
+> **Note:** Target path must be specific. Using just `/private/var/mobile/Containers/` without a subpath will fail with "Couldn't communicate with a helper application".
+
+## Troubleshooting
+
+| Error | Cause | Fix |
+|-------|-------|-----|
+| `xpc conn interrupted` | Missing `com.apple.developer.siri` | Use a cert with Siri entitlement |
+| `Couldn't communicate with a helper application` | Target path too generic | Use a specific subpath |
+| `bootstrap resolve timed out` | XPC connection issue | Restart app, retry |
+| `protocol unavailable` | VoiceShortcuts framework missing | Check iOS version |
+| `Failed to get token` | Grant succeeded but token issuance failed | Check log for details |
+
+## How it works
+
+1. Connect to `com.apple.siri.VoiceShortcuts.xpc` via XPC
+2. Create a bootstrap bookmark to `Mobile Documents` and resolve to get a scope token
+3. Create a carrier bookmark to `CloudDocs` containing a FileProvider ID (fpid, record key `0x2070`)
+4. Forge the fpid to point to `PhotosFileProvider` with a path traversal (`../../../../`)
+5. Resolve the forged bookmark via `siriactionsd` — it follows the traversal without validation
+6. Consume the returned sandbox extension to gain access to the target path
+7. Issue a persistent sandbox extension token via `sandbox_extension_issue_file`
+
+## Credits
+
+- [roooot](https://github.com/rooootdev) — blobswap implementation
+- [lost](https://github.com/lostfnm) — original [hotd0g](https://github.com/lostfnm/hotd0g) exploit
+- [YangJi](https://github.com/YangJiiii) — logging UI, Esign signing guide

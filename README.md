@@ -1,8 +1,14 @@
 # blobswap
 
-iOS sandbox escape PoC based on the [hotd0g](https://github.com/lostfnm/hotd0g) exploit by [lost](https://github.com/lostfnm).
+iOS sandbox escape PoC based on the [hotd0g](https://github.com/lostfnm/hotd0g) exploit by [lost](https://github.com/lostfnm). The bundled app is named `hotd0g` and acts as an activation helper for other apps.
 
 Exploits a missing `VCAccessSpecifier` check in `siriactionsd`'s `resolveBookmarkData:completion:` to gain read/write access to paths outside the app sandbox via PhotosFileProvider path traversal.
+
+## Activation helper
+
+`hotd0g` is used to activate sandbox access and issue a sandbox-extension token for another app to consume. The app automatically processes the supported container, media, and library roots; no target path needs to be entered manually.
+
+The app that consumes the issued token does not need to use the helper's bundle identifier. The helper itself still must be signed with a provisioning profile that matches its own bundle identifier and includes the `com.apple.developer.siri` entitlement.
 
 ## Requirements
 
@@ -37,7 +43,7 @@ If you have a `.p12` certificate + `.mobileprovision` from a signing service:
    - Download `blobswap.ipa` from [Releases](../../releases)
    - Import into Esign
    - Sign with your imported certificate
-   - **Change the Bundle ID** to match your provisioning profile before signing
+   - **Change the helper's Bundle ID** to match your provisioning profile before signing
    - Install
 
 ### Pre-signed IPA
@@ -58,11 +64,11 @@ Set your Team ID in the project settings and run on device. Building via Xcode w
 
 ## Usage
 
-1. Open the app
-2. Set the **Target** path (e.g. `/private/var/mobile/Containers/Data/Application`)
-3. Tap **Get token**
-4. Check the **Log** section for detailed output
-5. If successful, you'll get a sandbox extension token
+1. Install the signed `hotd0g` helper
+2. Open the app and tap **Active**
+3. Wait for **Active thành công**
+4. Use the issued sandbox-extension token from the app in the target app
+5. The target app may use a different bundle identifier from `hotd0g`
 
 ### Supported target paths
 
@@ -72,17 +78,17 @@ Set your Team ID in the project settings and run on device. Building via Xcode w
 | `/private/var/mobile/Media` | Media files |
 | `/private/var/mobile/Library` | User library |
 
-> **Note:** Target path must be specific. Using just `/private/var/mobile/Containers/` without a subpath will fail with "Couldn't communicate with a helper application".
+> **Note:** Target paths are fixed by the helper and are not user-editable in the UI.
 
 ## Troubleshooting
 
 | Error | Cause | Fix |
 |-------|-------|-----|
 | `xpc conn interrupted` | Missing `com.apple.developer.siri` | Use a cert with Siri entitlement |
-| `Couldn't communicate with a helper application` | Target path too generic | Use a specific subpath |
+| `Couldn't communicate with a helper application` | Runtime rejected the carrier bookmark | Retry on a supported iOS version |
 | `bootstrap resolve timed out` | XPC connection issue | Restart app, retry |
 | `protocol unavailable` | VoiceShortcuts framework missing | Check iOS version |
-| `Failed to get token` | Grant succeeded but token issuance failed | Check log for details |
+| `Activation failed` | Missing entitlement or a helper bundle/profile mismatch | Re-sign the helper with a matching profile that includes Siri entitlement |
 
 ## How it works
 

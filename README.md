@@ -40,7 +40,7 @@ If you have a `.p12` certificate + `.mobileprovision` from a signing service:
    - Open Esign > Settings > Import certificate and provisioning profile
 
 3. **Install the IPA:**
-   - Download the latest unsigned helper IPA, [`hotd0g-unsigned-bc7e7de.ipa`](../../releases/download/v1.0/hotd0g-unsigned-bc7e7de.ipa)
+   - Download the latest unsigned helper IPA, [`hotd0g-unsigned-bc7e7de.ipa`](../../releases/download/v1.1/hotd0g-unsigned-bc7e7de.ipa)
    - Import into Esign
    - Sign with your imported certificate
    - **Change the helper's Bundle ID** to match your provisioning profile before signing

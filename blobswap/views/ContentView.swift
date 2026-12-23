@@ -10,10 +10,15 @@ import UIKit
 
 struct ContentView: View {
     @AppStorage("token") private var token = ""
+    @AppStorage("app.lang") private var langRaw = "vi"
 
     @State private var showConfirm = false
     @State private var isRunning = false
     @State private var activationState: ActivationState = .idle
+    @State private var siriGranted = false
+    @State private var bundleMatches = false
+
+    private var lang: AppLang { AppLang(rawValue: langRaw) ?? .vi }
 
     private let targetPaths = [
         "/private/var/mobile/Containers/Data/Application",
@@ -25,6 +30,11 @@ struct ContentView: View {
         NavigationStack {
             List {
                 Section {
+                    requirementRow(.signing)
+                    requirementRow(.siri)
+                    requirementRow(.icloud)
+                    requirementRow(.ios)
+
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 10) {
                             Image(systemName: statusIcon)
@@ -51,23 +61,25 @@ struct ContentView: View {
                         .disabled(isRunning || activationState == .active)
 
                         if activationState == .active {
-                            Text("Active thành công — token đã sẵn sàng.")
+                            Text(lang.t("msg_success"))
                                 .font(.footnote)
                                 .foregroundStyle(.green)
                         } else if activationState == .failed {
-                            Text("Yêu cầu đổi bundle app thành bundle của chứng chỉ để hoạt động.")
+                            Text(lang.t("msg_fail"))
                                 .font(.footnote)
                                 .foregroundStyle(.orange)
                         }
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Label("Activation", systemImage: "bolt.horizontal.circle")
+                    Label(lang.t("sec_activation"), systemImage: "bolt.horizontal.circle")
+                } footer: {
+                    Text(lang.t("note_bundle"))
                 }
 
                 Section {
                     HStack {
-                        Text(token.isEmpty ? "No token set." : token)
+                        Text(token.isEmpty ? lang.t("no_token") : token)
                             .font(.system(.footnote, design: .monospaced))
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -95,12 +107,12 @@ struct ContentView: View {
                     }
 
                     if !token.isEmpty {
-                        Button("Clear token", role: .destructive) {
+                        Button(lang.t("clear_token"), role: .destructive) {
                             showConfirm = true
                         }
                     }
                 } header: {
-                    Label("Token", systemImage: "lock.shield")
+                    Label(lang.t("sec_token"), systemImage: "lock.shield")
                 }
 
                 Section {
@@ -108,34 +120,128 @@ struct ContentView: View {
                     Credit(name: "lost", role: "hotd0g", profile: URL(string: "https://github.com/lostfnm")!)
                     Credit(name: "YangJiii", role: "Logging UI & Esign guide", profile: URL(string: "https://github.com/YangJiiii")!)
                 } header: {
-                    Label("Credits", systemImage: "person.3")
+                    Label(lang.t("sec_credits"), systemImage: "person.3")
                 }
             }
             .navigationTitle("hotd0g")
-            .alert("Are you sure?", isPresented: $showConfirm) {
-                Button("Confirm", role: .destructive) {
+            .onAppear(perform: loadProvision)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        ForEach(AppLang.allCases, id: \.rawValue) { l in
+                            Button(l.displayName) { langRaw = l.rawValue }
+                        }
+                    } label: {
+                        Label(lang.displayName, systemImage: "globe")
+                    }
+                }
+            }
+            .alert(lang.t("alert_title"), isPresented: $showConfirm) {
+                Button(lang.t("confirm"), role: .destructive) {
                     token = ""
                     activationState = .idle
                 }
-                Button("Cancel", role: .cancel) { }
+                Button(lang.t("cancel"), role: .cancel) { }
             } message: {
-                Text("Confirm that you want to clear your sandbox token")
+                Text(lang.t("alert_msg"))
             }
         }
     }
 
+    // MARK: - Requirements
+
+    private func requirementRow(_ req: Requirement) -> some View {
+        let st = status(for: req)
+        return HStack(spacing: 12) {
+            Image(systemName: st.icon)
+                .font(.system(size: 20))
+                .foregroundStyle(st.color)
+                .frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title(for: req))
+                if req == .icloud, st == .bad {
+                    Text(lang.t("icloud_hint"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func status(for req: Requirement) -> ReqStatus {
+        switch req {
+        case .signing:
+            return bundleMatches ? .ok : .bad
+        case .siri:
+            return siriGranted ? .ok : .bad
+        case .icloud:
+            return iCloudAvailable ? .ok : .bad
+        case .ios:
+            return iosSupported ? .ok : .bad
+        }
+    }
+
+    private func title(for req: Requirement) -> String {
+        switch req {
+        case .signing: return lang.t("req_bundle")
+        case .siri: return lang.t("req_siri")
+        case .icloud: return lang.t("req_icloud")
+        case .ios: return lang.t("req_ios")
+        }
+    }
+
+    private var iCloudAvailable: Bool {
+        FileManager.default.ubiquityIdentityToken != nil
+    }
+
+    private var iosSupported: Bool {
+        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 16
+    }
+
+    /// Reads the app's own embedded provisioning profile to verify the
+    /// certificate's Siri entitlement and whether the bundle ID matches it.
+    private func loadProvision() {
+        guard let ent = ContentView.provisionEntitlements() else {
+            siriGranted = false
+            bundleMatches = false
+            return
+        }
+        siriGranted = (ent["com.apple.developer.siri"] as? Bool) == true
+
+        if let appID = ent["application-identifier"] as? String {
+            // "TEAMID.the.bundle.id" -> "the.bundle.id"
+            let profileBundle = appID.split(separator: ".").dropFirst().joined(separator: ".")
+            let actual = Bundle.main.bundleIdentifier ?? ""
+            bundleMatches = profileBundle == "*" || profileBundle == actual
+        } else {
+            bundleMatches = false
+        }
+    }
+
+    private static func provisionEntitlements() -> [String: Any]? {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        guard let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8)) else { return nil }
+        let plistData = data.subdata(in: start.lowerBound..<end.upperBound)
+        guard let plist = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any] else { return nil }
+        return plist["Entitlements"] as? [String: Any]
+    }
+
+    // MARK: - Status
+
     private var buttonTitle: String {
-        if isRunning { return "Activating…" }
-        if activationState == .active { return "Active" }
-        return "Active"
+        if isRunning { return lang.t("activating") }
+        return lang.t("btn_active")
     }
 
     private var statusTitle: String {
         switch activationState {
-        case .idle: return "Ready to Active"
-        case .checking: return "Activating…"
-        case .active: return "Active"
-        case .failed: return "Activation failed"
+        case .idle: return lang.t("status_idle")
+        case .checking: return lang.t("activating")
+        case .active: return lang.t("status_active")
+        case .failed: return lang.t("status_failed")
         }
     }
 
@@ -203,6 +309,30 @@ struct ContentView: View {
 
         defer { free(result) }
         return String(cString: result)
+    }
+}
+
+private enum Requirement {
+    case signing, siri, icloud, ios
+}
+
+private enum ReqStatus {
+    case unknown, ok, bad
+
+    var icon: String {
+        switch self {
+        case .unknown: return "circle"
+        case .ok: return "checkmark.circle.fill"
+        case .bad: return "xmark.circle.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .unknown: return .secondary
+        case .ok: return .green
+        case .bad: return .orange
+        }
     }
 }
 

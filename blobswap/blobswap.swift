@@ -1,17 +1,16 @@
-//
-//  blobswap.swift
-//  blobswap
-//
-//  Created by ruter on 12.12.26.
-//
-
 import SwiftUI
 
 @main
-struct blobswap: App {
+struct BlobswapApp: App {
+    @AppStorage("onboarding.done") private var onboardingDone = false
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            if onboardingDone {
+                ContentView()
+            } else {
+                OnboardingView(onComplete: { onboardingDone = true })
+            }
         }
     }
 }

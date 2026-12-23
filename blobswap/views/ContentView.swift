@@ -15,6 +15,8 @@ struct ContentView: View {
     @State private var showConfirm = false
     @State private var isRunning = false
     @State private var activationState: ActivationState = .idle
+    @State private var siriGranted = false
+    @State private var bundleMatches = false
 
     private var lang: AppLang { AppLang(rawValue: langRaw) ?? .vi }
 
@@ -122,6 +124,7 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("hotd0g")
+            .onAppear(perform: loadProvision)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
@@ -168,12 +171,10 @@ struct ContentView: View {
 
     private func status(for req: Requirement) -> ReqStatus {
         switch req {
-        case .signing, .siri:
-            switch activationState {
-            case .active: return .ok
-            case .failed: return .bad
-            case .idle, .checking: return .unknown
-            }
+        case .signing:
+            return bundleMatches ? .ok : .bad
+        case .siri:
+            return siriGranted ? .ok : .bad
         case .icloud:
             return iCloudAvailable ? .ok : .bad
         case .ios:
@@ -196,6 +197,36 @@ struct ContentView: View {
 
     private var iosSupported: Bool {
         ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 16
+    }
+
+    /// Reads the app's own embedded provisioning profile to verify the
+    /// certificate's Siri entitlement and whether the bundle ID matches it.
+    private func loadProvision() {
+        guard let ent = ContentView.provisionEntitlements() else {
+            siriGranted = false
+            bundleMatches = false
+            return
+        }
+        siriGranted = (ent["com.apple.developer.siri"] as? Bool) == true
+
+        if let appID = ent["application-identifier"] as? String {
+            // "TEAMID.the.bundle.id" -> "the.bundle.id"
+            let profileBundle = appID.split(separator: ".").dropFirst().joined(separator: ".")
+            let actual = Bundle.main.bundleIdentifier ?? ""
+            bundleMatches = profileBundle == "*" || profileBundle == actual
+        } else {
+            bundleMatches = false
+        }
+    }
+
+    private static func provisionEntitlements() -> [String: Any]? {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        guard let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8)) else { return nil }
+        let plistData = data.subdata(in: start.lowerBound..<end.upperBound)
+        guard let plist = try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any] else { return nil }
+        return plist["Entitlements"] as? [String: Any]
     }
 
     // MARK: - Status
